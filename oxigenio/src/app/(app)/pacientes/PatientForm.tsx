@@ -1,3 +1,5 @@
+import { randomUUID } from "crypto";
+import { sizes, field } from "@/lib/patient-cylinders";
 import { inputCls } from "@/lib/ui";
 import { toInputDate } from "@/lib/format";
 import { savePatient } from "./actions";
@@ -17,10 +19,22 @@ export function PatientForm({ p, readOnly }: { p?: Patient; readOnly?: boolean }
       <F n="neighborhood" label="Bairro" def={p?.neighborhood} />
       <F n="village" label="Povoado / localidade" def={p?.village} />
       <div className="md:col-span-2"><F n="reference" label="Referência para localização" def={p?.reference} /></div>
-      <label className="block text-sm">Tipo de cilindro
-        <select name="cylinderSize" defaultValue={p?.cylinderSize ?? ""} disabled={readOnly} className={inputCls}>
-          <option value="">—</option><option value="P">Pequeno (P)</option><option value="M">Médio (M)</option><option value="G">Grande (G)</option></select></label>
-      <F n="cylinderQty" label="Quantidade de cilindros vinculados" type="number" def={p?.cylinderQty ?? 0} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      {p && <input type="hidden" name="version" value={p.updatedAt.toISOString()} />}
+      <fieldset className="md:col-span-2 space-y-2">
+        <legend className="text-sm font-semibold">Cilindros com o paciente</legend>
+        <div className="grid grid-cols-3 gap-3">
+          {sizes.map(size => <label className="text-sm" key={size}>Qtd. {size}
+            <input name={field(size)} type="number" min={0} step={1} required defaultValue={p?.[field(size)] ?? 0}
+              disabled={readOnly || p?.status === "INATIVO"} className={inputCls} />
+            {p?.status === "INATIVO" && <input type="hidden" name={field(size)} value={p[field(size)]} />}
+          </label>)}
+        </div>
+        {!readOnly && <p className="text-xs text-neutral-500">Informe o total atual. Aumentos retiram cheios do hospital e reduções registram devoluções. Não repita a operação em Domicílio.</p>}
+        {!readOnly && p?.status === "ATIVO" && <label className="block text-sm">Estado dos cilindros devolvidos em caso de redução
+          <select name="returnCondition" className={inputCls}><option value="VAZIO">Vazio</option><option value="CHEIO">Cheio</option></select>
+        </label>}
+      </fieldset>
       <F n="flowLpm" label="Fluxo / consumo informado" def={p?.flowLpm} />
       <F n="startDate" label="Data de início do acompanhamento" type="date" req def={toInputDate(p?.startDate)} />
       <label className="block text-sm md:col-span-2">Observações

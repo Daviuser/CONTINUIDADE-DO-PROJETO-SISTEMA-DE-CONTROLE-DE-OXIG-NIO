@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { FlowmeterKind, LocalFlowOperation } from "@prisma/client";
 import type { CylinderSize, StockCondition, StockOperation, FlowmeterLocation, FlowmeterOperation, MachineItemKind, MachineOperation } from "@prisma/client";
 import type { ReceiptMeta } from "./receipts";
+import { field } from "./patient-cylinders";
 import { db } from "./db";
 import { audit } from "./audit";
 import { LOC_LABEL, COND_LABEL, FM_LOC_LABEL, SIZE_LABEL, MACHINE_KIND_LABEL, INTERNAL_LOCATIONS, ALL_INTERNAL_LOCATIONS, LEGACY_CODES, LEGACY_MSG, INTERNAL_CODES, FM_KIND_LABEL } from "./labels";
@@ -45,27 +46,57 @@ async function inc(tx: Tx, locationId: string, cylinderTypeId: string, condition
 export type MoveInput = { operation: StockOperation; size: CylinderSize; quantity: number; from?: Pt; to?: Pt; occurredAt: Date;
   supplier?: string; patientId?: string; responsibleName: string; notes?: string; requestKey?: string; userId: string; receipt?: ReceiptMeta };
 
-export async function applyMovement(i: MoveInput): Promise<{ duplicate: boolean }> {
+async function updatePatientBalance(tx: Tx, id: string, operation: StockOperation, size: CylinderSize, quantity: number, reverse = false) {
+  const swap = operation === "SUBSTITUICAO_DOMICILIAR";
+  const delivery = operation === "ENTREGA_DOMICILIAR";
+  if (!delivery && !swap && operation !== "RECOLHIMENTO_DOMICILIAR") throw new StockError("Operação domiciliar inválida.");
+  const add = delivery !== reverse;
+  const key = field(size);
+  const result = await tx.patient.updateMany({
+    where: { id, ...(!reverse && { status: "ATIVO" }), ...((!add || swap) && { [key]: { gte: quantity } }) },
+    data: { [key]: { increment: swap ? 0 : add ? quantity : -quantity } },
+  });
+  if (!result.count) throw new StockError("Paciente inativo, inexistente ou sem cilindros " + size + " suficientes.");
+}
+
+async function checkHomeStock(tx: Tx, size: CylinderSize, available: number) {
+  const { _sum } = await tx.patient.aggregate({ _sum: { cylinderP: true, cylinderM: true, cylinderG: true } });
+  const assigned = _sum[field(size)] ?? 0;
+  if (available < assigned) throw new StockError("Estoque domiciliar " + size + " insuficiente para os " + assigned + " vínculos. Confira o inventário.");
+}
+
+async function verifyHomeBalance(tx: Tx, locationId: string, cylinderTypeId: string, size: CylinderSize) {
+  const balance = await tx.stockBalance.findUnique({
+    where: { locationId_cylinderTypeId_condition: { locationId, cylinderTypeId, condition: "CHEIO" } },
+  });
+  await checkHomeStock(tx, size, balance?.quantity ?? 0);
+}
+
+export async function recordMovement(tx: Tx, i: MoveInput) {
   if (!Number.isInteger(i.quantity) || i.quantity < 1) throw new StockError("Quantidade deve ser maior que zero.");
-  if (i.requestKey && (await db.stockMovement.findUnique({ where: { requestKey: i.requestKey }, select: { id: true } }))) return { duplicate: true };
+  if (i.operation.endsWith("_DOMICILIAR") && !i.patientId) throw new StockError("Selecione o paciente.");
+  if (i.patientId) await updatePatientBalance(tx, i.patientId, i.operation, i.size, i.quantity);
+  const [locs, types] = await Promise.all([ensureStandardLocations(tx), tx.cylinderType.findMany({ select: { id: true, size: true } })]);
+  const L = (c: LocCode) => { const l = locs.find(x => x.code === c); if (!l) throw new StockError("Localização não cadastrada (rode o seed)."); return l.id; };
+  const t = types.find(x => x.size === i.size); if (!t) throw new StockError("Tipo de cilindro não cadastrado (rode o seed).");
+  if (i.from) await dec(tx, L(i.from.loc), t.id, i.from.cond, i.quantity, ptLabel(i.from.loc, i.from.cond) + ` — ${i.size}`);
+  if (i.to) await inc(tx, L(i.to.loc), t.id, i.to.cond, i.quantity);
+  if (i.patientId) await verifyHomeBalance(tx, L("DOMICILIO"), t.id, i.size);
+  const created = await tx.stockMovement.create({ data: {
+    operation: i.operation, cylinderTypeId: t.id, quantity: i.quantity,
+    fromLocationId: i.from ? L(i.from.loc) : null, fromCondition: i.from?.cond ?? null,
+    toLocationId: i.to ? L(i.to.loc) : null, toCondition: i.to?.cond ?? null,
+    occurredAt: i.occurredAt, supplier: i.supplier ?? null, patientId: i.patientId ?? null,
+    responsibleName: i.responsibleName, notes: i.notes ?? null, requestKey: i.requestKey ?? null, createdById: i.userId } });
+  if (i.receipt) await tx.receiptPhoto.create({ data: { movementId: created.id, url: i.receipt.url, pathname: i.receipt.pathname, contentType: i.receipt.contentType, size: i.receipt.size, uploadedById: i.userId } });
+  await audit({ userId: i.userId, action: "MOVIMENTO_" + i.operation, entity: "StockMovement", entityId: created.id,
+    after: { operation: i.operation, size: i.size, quantity: i.quantity, supplier: i.supplier, patientId: i.patientId } }, tx);
+}
+
+export async function applyMovement(i: MoveInput): Promise<{ duplicate: boolean }> {
+  if (i.requestKey && await db.stockMovement.findUnique({ where: { requestKey: i.requestKey } })) return { duplicate: true };
   try {
-    const m = await db.$transaction(async tx => {
-      const [locs, types] = await Promise.all([ensureStandardLocations(tx), tx.cylinderType.findMany({ select: { id: true, size: true } })]);
-      const L = (c: LocCode) => { const l = locs.find(x => x.code === c); if (!l) throw new StockError("Localização não cadastrada (rode o seed)."); return l.id; };
-      const t = types.find(x => x.size === i.size); if (!t) throw new StockError("Tipo de cilindro não cadastrado (rode o seed).");
-      if (i.from) await dec(tx, L(i.from.loc), t.id, i.from.cond, i.quantity, ptLabel(i.from.loc, i.from.cond) + ` — ${i.size}`);
-      if (i.to) await inc(tx, L(i.to.loc), t.id, i.to.cond, i.quantity);
-      const created = await tx.stockMovement.create({ data: {
-        operation: i.operation, cylinderTypeId: t.id, quantity: i.quantity,
-        fromLocationId: i.from ? L(i.from.loc) : null, fromCondition: i.from?.cond ?? null,
-        toLocationId: i.to ? L(i.to.loc) : null, toCondition: i.to?.cond ?? null,
-        occurredAt: i.occurredAt, supplier: i.supplier ?? null, patientId: i.patientId ?? null,
-        responsibleName: i.responsibleName, notes: i.notes ?? null, requestKey: i.requestKey ?? null, createdById: i.userId } });
-      if (i.receipt) await tx.receiptPhoto.create({ data: { movementId: created.id, url: i.receipt.url, pathname: i.receipt.pathname, contentType: i.receipt.contentType, size: i.receipt.size, uploadedById: i.userId } });
-      return created;
-    });
-    await audit({ userId: i.userId, action: "MOVIMENTO_" + i.operation, entity: "StockMovement", entityId: m.id,
-      after: { operation: i.operation, size: i.size, quantity: i.quantity, supplier: i.supplier, patientId: i.patientId } });
+    await db.$transaction(tx => recordMovement(tx, i));
     return { duplicate: false };
   } catch (e) { if (isDup(e)) return { duplicate: true }; throw e; }
 }
@@ -73,20 +104,25 @@ export async function applyMovement(i: MoveInput): Promise<{ duplicate: boolean 
 export async function reverseMovement(p: { id: string; reason: string; userId: string; userName: string }) {
   const reason = p.reason.trim();
   if (reason.length < 5) throw new StockError("Informe a justificativa do estorno (mínimo 5 caracteres).");
-  const rev = await db.$transaction(async tx => {
+  await db.$transaction(async tx => {
     const m = await tx.stockMovement.findUnique({ where: { id: p.id }, include: { fromLocation: true, toLocation: true, cylinderType: true } });
     if (!m || m.status !== "CONFIRMADA" || m.reversalOfId) throw new StockError("Esta movimentação não pode ser estornada (já estornada ou é um estorno).");
+    if (m.patientId) await updatePatientBalance(tx, m.patientId, m.operation, m.cylinderType.size, m.quantity, true);
     if (m.toLocationId && m.toCondition) await dec(tx, m.toLocationId, m.cylinderTypeId, m.toCondition, m.quantity, ptLabel(m.toLocation!.code, m.toCondition) + ` — ${m.cylinderType.size}`);
     if (m.fromLocationId && m.fromCondition) await inc(tx, m.fromLocationId, m.cylinderTypeId, m.fromCondition, m.quantity);
     const f = await tx.stockMovement.updateMany({ where: { id: m.id, status: "CONFIRMADA" }, data: { status: "ESTORNADA" } });
     if (f.count !== 1) throw new StockError("Movimentação já estornada.");
-    return tx.stockMovement.create({ data: {
+    const rev = await tx.stockMovement.create({ data: {
       operation: m.operation, cylinderTypeId: m.cylinderTypeId, quantity: m.quantity,
       fromLocationId: m.toLocationId, fromCondition: m.toCondition, toLocationId: m.fromLocationId, toCondition: m.fromCondition,
       occurredAt: new Date(), supplier: m.supplier, patientId: m.patientId, responsibleName: p.userName, notes: m.notes,
       reversalOfId: m.id, reversalReason: reason, createdById: p.userId } });
+    if (m.toLocation?.code === "DOMICILIO") {
+      await verifyHomeBalance(tx, m.toLocation.id, m.cylinderTypeId, m.cylinderType.size);
+    }
+    await audit({ userId: p.userId, action: "MOVIMENTO_ESTORNADO", entity: "StockMovement", entityId: p.id,
+      after: { reversalId: rev.id, patientId: m.patientId, size: m.cylinderType.size, quantity: m.quantity }, reason }, tx);
   });
-  await audit({ userId: p.userId, action: "MOVIMENTO_ESTORNADO", entity: "StockMovement", entityId: p.id, after: { reversalId: rev.id }, reason });
 }
 
 export async function cylinderSummary() {
@@ -204,6 +240,7 @@ export async function setCylinderStock(targets: CylinderTarget[], by: { userId: 
         const type = types.find(x => x.size === t.size); if (!type) throw new StockError("Tipo de cilindro não cadastrado (rode o seed).");
         const bal = await tx.stockBalance.findMany({ where: { cylinderTypeId: type.id } });
         const cur = (loc: string, cond: StockCondition) => bal.find(b => b.locationId === loc && b.condition === cond)?.quantity ?? 0;
+        await checkHomeStock(tx, t.size, t.dom);
         const forn = bal.filter(b => b.locationId === T).reduce((a, b) => a + b.quantity, 0); // trocas com fornecedor: não alterado aqui
         const maq = (await tx.machineItem.aggregate({ where: { kind: `CILINDRO_${t.size}` as MachineItemKind }, _sum: { quantity: true } }))._sum.quantity ?? 0; // nas máquinas de intubação
         const setores = bal.filter(b => locs.some(l => l.id === b.locationId && INTERNAL_CODES.includes(l.code))).reduce((a, b) => a + b.quantity, 0); // nos locais internos

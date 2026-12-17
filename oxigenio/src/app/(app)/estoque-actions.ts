@@ -53,7 +53,7 @@ async function go<T extends z.ZodRawShape>(fd: FormData, extra: z.ZodObject<T>,
 }
 const none = z.object({});
 const supplier = z.object({ supplier: z.string().min(2, "Informe o fornecedor.").max(80) });
-const patient = z.object({ patientId: z.string().min(1, "Selecione o paciente.") });
+const patient = z.object({ requestKey: z.string().uuid(), patientId: z.string().min(1, "Selecione o paciente.") });
 
 async function activePatient(id: string) {
   const p = await db.patient.findUnique({ where: { id }, select: { status: true } });
@@ -74,6 +74,13 @@ export async function registerUnavailable(fd: FormData) {
       ? { operation: "BAIXA_INDISPONIVEL", from: { loc: "HOSPITAL", cond: d.condition }, to: { loc: "HOSPITAL", cond: "INDISPONIVEL" } }
       : { operation: "RETORNO_DISPONIVEL", from: { loc: "HOSPITAL", cond: "INDISPONIVEL" }, to: { loc: "HOSPITAL", cond: d.condition } };
   });
+}
+
+export async function registerReplacement(fd: FormData) {
+  return go(fd, patient, async d => ({
+    operation: "SUBSTITUICAO_DOMICILIAR", patientId: d.patientId,
+    from: { loc: "HOSPITAL", cond: "CHEIO" }, to: { loc: "HOSPITAL", cond: "VAZIO" },
+  }));
 }
 
 export async function registerDelivery(fd: FormData) {

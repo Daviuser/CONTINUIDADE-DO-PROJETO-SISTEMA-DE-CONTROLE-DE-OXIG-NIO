@@ -1,3 +1,4 @@
+import { OP_LABEL } from "@/lib/labels";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -27,6 +28,9 @@ export default async function Paciente({ params, searchParams }: { params: Promi
         <p className="text-sm text-neutral-500">{p.status === "ATIVO" ? "Ativo" : `Inativo desde ${fmtDate(p.endDate)}`} · início em {fmtDate(p.startDate)}</p></div>
       {erro && <p role="alert" className="alert alert-error">{erro}</p>}
       {ok && <p className="alert alert-ok">Salvo com sucesso.</p>}
+      {!p.cylinderSize && p.cylinderQty > 0 && (
+        <p className="alert alert-error">Cadastro anterior com {p.cylinderQty} cilindro(s) sem categoria. Confira os vínculos e o estoque antes de movimentar.</p>
+      )}
       <PatientForm p={p} readOnly={!writer} />
       {writer && (
         <form action={setPatientStatus} className="card p-4 flex flex-wrap items-end gap-3">
@@ -39,11 +43,11 @@ export default async function Paciente({ params, searchParams }: { params: Promi
             <button className={btnCls}>Reativar acompanhamento</button></>)}
           <p className="text-xs text-neutral-500 w-full">O histórico do paciente é sempre preservado.</p>
         </form>)}
-      <section><h2 className="font-semibold mb-2">Histórico de entregas e recolhimentos</h2>
+      <section><h2 className="font-semibold mb-2">Histórico de movimentações domiciliares</h2>
         <p className="text-sm text-neutral-600 mb-2">Registrados no sistema: {delivered} entregue(s) · {collected} recolhido(s). Registre novas operações em “Entregas e recolhimentos”.</p>
         <div className="card overflow-x-auto"><table className="w-full text-sm">
           <thead><tr>{["Data", "Operação", "Categoria", "Qtd.", "Responsável", "Situação"].map(h => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{moves.map(m => <tr key={m.id} className={"border-t " + (m.status === "ESTORNADA" ? "text-neutral-400 line-through" : "")}><td>{fmtDate(m.occurredAt)}</td><td>{m.operation === "ENTREGA_DOMICILIAR" ? "Entrega" : "Recolhimento"}{m.reversalOfId && " (estorno)"}</td><td>{m.cylinderType.size}</td><td>{m.quantity}</td><td>{m.responsibleName}</td><td>{m.status === "ESTORNADA" ? "Estornada" : "Confirmada"}</td></tr>)}
+          <tbody>{moves.map(m => <tr key={m.id} className={"border-t " + (m.status === "ESTORNADA" ? "text-neutral-400 line-through" : "")}><td>{fmtDate(m.occurredAt)}</td><td>{OP_LABEL[m.operation]}{m.reversalOfId && " (estorno)"}</td><td>{m.cylinderType.size}</td><td>{m.quantity}</td><td>{m.responsibleName}</td><td>{m.status === "ESTORNADA" ? "Estornada" : "Confirmada"}</td></tr>)}
             {!moves.length && <tr><td colSpan={6} className="empty-state">Nenhuma movimentação registrada.</td></tr>}</tbody></table></div></section>
       <section><h2 className="font-semibold mb-2">Histórico de alterações</h2>
         <ul className="card divide-y text-sm">{history.map(h => (

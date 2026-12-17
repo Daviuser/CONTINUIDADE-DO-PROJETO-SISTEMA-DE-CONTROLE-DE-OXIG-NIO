@@ -4,6 +4,7 @@ export const COND_LABEL: Record<string, string> = { CHEIO: "Cheio", VAZIO: "Vazi
 export const LOC_LABEL: Record<string, string> = { HOSPITAL: "Hospital", DOMICILIO: "Domicílio", TRANSPORTE: "Com o fornecedor", ENFERMARIAS: "Enfermarias" };
 export const OP_LABEL: Record<string, string> = {
   ENTRADA_INICIAL: "Cadastro de quantidade", ABASTECIMENTO: "Abastecimento (recebimento)",
+  SUBSTITUICAO_DOMICILIAR: "Substituição domiciliar",
   ENTREGA_DOMICILIAR: "Entrega domiciliar", RECOLHIMENTO_DOMICILIAR: "Recolhimento domiciliar",
   ENVIO_FORNECEDOR: "Envio de vazios ao fornecedor", RETORNO_FORNECEDOR: "Retorno de cheios do fornecedor",
   BAIXA_INDISPONIVEL: "Marcado indisponível", RETORNO_DISPONIVEL: "Voltou a ficar disponível", AJUSTE_ESTOQUE: "Ajuste de estoque", MAQUINA_INTUBACAO: "Máquina de intubação", SAIDA_LOCAL: "Saída para o local", DEVOLUCAO_LOCAL: "Devolução ao estoque central", TRANSFERENCIA_LOCAL: "Transferência entre locais",

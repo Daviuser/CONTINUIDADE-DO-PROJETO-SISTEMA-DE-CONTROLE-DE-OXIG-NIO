@@ -36,6 +36,7 @@ enum StockOperation {
   ABASTECIMENTO
   ENTREGA_DOMICILIAR
   RECOLHIMENTO_DOMICILIAR
+  SUBSTITUICAO_DOMICILIAR
   ENVIO_FORNECEDOR
   RETORNO_FORNECEDOR
   BAIXA_INDISPONIVEL
@@ -187,6 +188,10 @@ model Patient {
   neighborhood  String?
   village       String?
   reference     String?
+  cylinderP     Int          @default(0)
+  cylinderM     Int          @default(0)
+  cylinderG     Int          @default(0)
+  // Dados originais para conferência da migração.
   cylinderSize  CylinderSize?
   cylinderQty   Int          @default(0)
   flowLpm       String?
