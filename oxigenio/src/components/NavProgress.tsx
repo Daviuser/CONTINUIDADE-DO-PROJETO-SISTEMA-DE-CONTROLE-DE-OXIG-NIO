@@ -57,7 +57,7 @@ export function NavProgress() {
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px]" style={{ opacity: show ? 1 : 0, transition: "opacity .25s" }}>
-      <div className="h-full bg-gradient-to-r from-verde-600 via-verde-500 to-laranja-500 shadow-[0_0_8px_rgba(63,154,53,.6)]" style={{ width: w + "%", transition: "width .2s ease-out" }} />
+      <div className="h-full bg-gradient-to-r from-verde-600 via-verde-500 to-laranja-500 shadow-[0_0_8px_rgba(63,154,53,.6)]" style={{ transformOrigin: "left", transform: "scaleX(" + w / 100 + ")", transition: "transform .2s ease-out" }} />
     </div>
   );
 }

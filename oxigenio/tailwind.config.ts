@@ -8,10 +8,10 @@ export default {
       grafite: { 700: "#2b3a4a", 900: "#1c2733" },
     },
     fontFamily: {
-      sans: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-      display: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+      sans: ["var(--font-geist-sans)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+      display: ["var(--font-geist-sans)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
     },
-    borderColor: { DEFAULT: "#e2e8e4" },
+    borderColor: { DEFAULT: "#dfe7e4" },
     boxShadow: {
       card: "0 1px 2px rgba(16,40,24,.05), 0 1px 1px rgba(16,40,24,.03)",
       pop: "0 12px 40px -12px rgba(16,40,24,.18), 0 2px 6px rgba(16,40,24,.05)",

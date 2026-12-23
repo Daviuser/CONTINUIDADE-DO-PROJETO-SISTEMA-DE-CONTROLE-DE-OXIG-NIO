@@ -54,6 +54,8 @@ export function ReceiptField() {
         </label>
       ) : (
         <div className="flex flex-wrap items-start gap-3 rounded-xl border bg-white p-3">
+          {/* Prévia local de um arquivo privado, sem envio ao otimizador. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={preview} alt="Pré-visualização do recibo" className="max-h-48 rounded-lg border object-contain" />
           <div className="space-y-2 text-sm">
             <p className="text-slate-500">{info}</p>
