@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { LocalFlowOperation, StockOperation } from "@prisma/client";
 import { db } from "@/lib/db";
+import { exchangeLocal } from "@/lib/stock";
 import { requireLocationWriter } from "@/lib/perm";
 import { formObj, parseDate, todayStr } from "@/lib/format";
 import { applyMovement, applyLocalFlowMove, ensureInternalLocations, StockError, type Pt } from "@/lib/stock";
@@ -36,9 +37,29 @@ export async function saveAmbulancePlate(fd: FormData) {
   return to("AMBULANCIA", "ok=placa");
 }
 
+const exchangeQty = z.coerce.number().int().min(0).max(1000000).default(0);
+const exchangeSchema = z.object({
+  code, requestKey: z.string().uuid(), responsibleName: common.responsibleName, notes: common.notes,
+  P: exchangeQty, M: exchangeQty, G: exchangeQty,
+});
+
 export async function registerLocationCylinderMove(fd: FormData) {
   const user = await requireLocationWriter();
   const raw = formObj(fd);
+  if (raw.op === "TROCAR") {
+    const parsed = exchangeSchema.safeParse(raw);
+    if (!parsed.success) return fail(raw.code, "Confira o local, o responsável e as quantidades inteiras de 0 a 1.000.000.");
+    const { P, M, G, ...data } = parsed.data;
+    let duplicate;
+    try {
+      ({ duplicate } = await exchangeLocal({ ...data, quantities: { P, M, G }, userId: user.id }));
+    } catch (e) {
+      if (e instanceof StockError) return fail(data.code, e.message);
+      throw e;
+    }
+    revalidatePath("/", "layout");
+    return to(data.code, duplicate ? "ok=dup" : "ok=troca");
+  }
   const p = cylSchema.safeParse(raw);
   if (!p.success) return fail(raw.code, p.error.issues[0].message);
   const d = p.data, here = d.code;

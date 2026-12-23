@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { FlowmeterKind, LocalFlowOperation } from "@prisma/client";
 import type { CylinderSize, StockCondition, StockOperation, FlowmeterLocation, FlowmeterOperation, MachineItemKind, MachineOperation } from "@prisma/client";
 import type { ReceiptMeta } from "./receipts";
-import { field } from "./patient-cylinders";
+import { field, sizes } from "./patient-cylinders";
 import { db } from "./db";
 import { audit } from "./audit";
 import { LOC_LABEL, COND_LABEL, FM_LOC_LABEL, SIZE_LABEL, MACHINE_KIND_LABEL, INTERNAL_LOCATIONS, ALL_INTERNAL_LOCATIONS, LEGACY_CODES, LEGACY_MSG, INTERNAL_CODES, FM_KIND_LABEL } from "./labels";
@@ -72,11 +72,16 @@ async function verifyHomeBalance(tx: Tx, locationId: string, cylinderTypeId: str
   await checkHomeStock(tx, size, balance?.quantity ?? 0);
 }
 
-export async function recordMovement(tx: Tx, i: MoveInput) {
+async function movementCatalog(tx: Tx) {
+  const [locs, types] = await Promise.all([ensureStandardLocations(tx), tx.cylinderType.findMany({ select: { id: true, size: true } })]);
+  return { locs, types };
+}
+
+export async function recordMovement(tx: Tx, i: MoveInput, catalog?: Awaited<ReturnType<typeof movementCatalog>>) {
   if (!Number.isInteger(i.quantity) || i.quantity < 1) throw new StockError("Quantidade deve ser maior que zero.");
   if (i.operation.endsWith("_DOMICILIAR") && !i.patientId) throw new StockError("Selecione o paciente.");
   if (i.patientId) await updatePatientBalance(tx, i.patientId, i.operation, i.size, i.quantity);
-  const [locs, types] = await Promise.all([ensureStandardLocations(tx), tx.cylinderType.findMany({ select: { id: true, size: true } })]);
+  const { locs, types } = catalog ?? await movementCatalog(tx);
   const L = (c: LocCode) => { const l = locs.find(x => x.code === c); if (!l) throw new StockError("Localização não cadastrada (rode o seed)."); return l.id; };
   const t = types.find(x => x.size === i.size); if (!t) throw new StockError("Tipo de cilindro não cadastrado (rode o seed).");
   if (i.from) await dec(tx, L(i.from.loc), t.id, i.from.cond, i.quantity, ptLabel(i.from.loc, i.from.cond) + ` — ${i.size}`);
@@ -91,6 +96,51 @@ export async function recordMovement(tx: Tx, i: MoveInput) {
   if (i.receipt) await tx.receiptPhoto.create({ data: { movementId: created.id, url: i.receipt.url, pathname: i.receipt.pathname, contentType: i.receipt.contentType, size: i.receipt.size, uploadedById: i.userId } });
   await audit({ userId: i.userId, action: "MOVIMENTO_" + i.operation, entity: "StockMovement", entityId: created.id,
     after: { operation: i.operation, size: i.size, quantity: i.quantity, supplier: i.supplier, patientId: i.patientId } }, tx);
+  return created.id;
+}
+
+export async function exchangeLocal(i: {
+  code: string; quantities: Record<CylinderSize, number>; requestKey: string;
+  userId: string; responsibleName: string; notes?: string;
+}) {
+  if (!INTERNAL_CODES.includes(i.code)) throw new StockError("Local inválido.");
+  if (LEGACY_CODES.includes(i.code)) throw new StockError(LEGACY_MSG);
+  const selected = sizes.filter(size => i.quantities[size] !== 0);
+  if (!selected.length) throw new StockError("Informe pelo menos uma quantidade.");
+  const key = "troca:" + i.requestKey;
+  const where = { requestKey: key };
+  try {
+    return await db.$transaction(async tx => {
+      if (await tx.stockMovement.findUnique({ where })) return { duplicate: true };
+      const location = await tx.location.findUnique({ where: { code: i.code } });
+      if (!location?.active) throw new StockError("Local inativo ou inexistente.");
+      const catalog = await movementCatalog(tx);
+      // Os filtros do histórico usam o mesmo horário fixo nos dois limites do dia.
+      const occurredAt = parseDate(todayStr());
+      const exchangedAt = new Date();
+      const pairs = [];
+      // Recolher primeiro impede que a própria entrega cubra uma falta no setor.
+      for (const size of selected) {
+        const quantity = i.quantities[size];
+        const common = { size, quantity, occurredAt, userId: i.userId, responsibleName: i.responsibleName,
+          notes: ["Troca " + i.requestKey, i.notes].filter(Boolean).join(" — ") };
+        const local: Pt = { loc: i.code, cond: "CHEIO" };
+        const returnId = await recordMovement(tx, { ...common, operation: "DEVOLUCAO_LOCAL",
+          from: local, to: { loc: "HOSPITAL", cond: "VAZIO" },
+          requestKey: pairs.length ? key + ":retorno:" + size : key }, catalog);
+        const deliveryId = await recordMovement(tx, { ...common, operation: "SAIDA_LOCAL",
+          from: { loc: "HOSPITAL", cond: "CHEIO" }, to: local, requestKey: key + ":entrega:" + size }, catalog);
+        pairs.push({ size, quantity, returnId, deliveryId });
+      }
+      await audit({ userId: i.userId, action: "TROCA_LOCAL", entity: "StockMovement", entityId: pairs[0].returnId,
+        after: { requestKey: key, exchangedAt, responsibleName: i.responsibleName, code: i.code, locationId: location.id, pairs } }, tx);
+      return { duplicate: false };
+    }, { timeout: 20000 });
+  } catch (e) {
+    // Uma confirmação concorrente pode ter consumido o último cheio.
+    if ((isDup(e) || e instanceof StockError) && await db.stockMovement.findUnique({ where })) return { duplicate: true };
+    throw e;
+  }
 }
 
 export async function applyMovement(i: MoveInput): Promise<{ duplicate: boolean }> {
@@ -464,7 +514,7 @@ export async function applyLocalFlowMove(i: LocalFlowInput): Promise<{ duplicate
 export async function locationOverview() {
   const where = { location: { code: { in: INTERNAL_CODES } } };
   const [bal, fl, mach] = await Promise.all([
-    db.stockBalance.findMany({ where, include: { location: { select: { code: true } } } }),
+    db.stockBalance.findMany({ where, include: { cylinderType: { select: { size: true } }, location: { select: { code: true } } } }),
     db.flowmeterStock.findMany({ where, include: { location: { select: { code: true } } } }),
     db.machine.findMany({ where: { ...where, active: true }, select: { location: { select: { code: true } } } }),
   ]);
@@ -472,7 +522,7 @@ export async function locationOverview() {
     const b = bal.filter(x => x.location.code === l.code);
     const c = (cond: string) => b.filter(x => x.condition === cond).reduce((a, x) => a + x.quantity, 0);
     const f = (k: string) => fl.filter(x => x.location.code === l.code && x.kind === k).reduce((a, x) => a + x.quantity, 0);
-    return { code: l.code as string, name: l.name as string, cheios: c("CHEIO"), vazios: c("VAZIO"), indisp: c("INDISPONIVEL"), cil: b.reduce((a, x) => a + x.quantity, 0),
+    return { cylinders: b, code: l.code as string, name: l.name as string, cheios: c("CHEIO"), vazios: c("VAZIO"), indisp: c("INDISPONIVEL"), cil: b.reduce((a, x) => a + x.quantity, 0),
       flowComum: f("COMUM"), flowIntub: f("INTUBACAO"), machines: mach.filter(m => m.location.code === l.code).length };
   }).filter(r => !LEGACY_CODES.includes(r.code) || r.cil + r.flowComum + r.flowIntub + r.machines > 0); // o local antigo só aparece enquanto tiver saldo
 }
