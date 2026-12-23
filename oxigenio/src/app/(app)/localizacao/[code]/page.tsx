@@ -1,3 +1,5 @@
+import { PageTitle } from "@/components/ui/PageTitle";
+import { CylinderGrid } from "@/components/ui/CylinderGrid";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import Link from "next/link";
@@ -11,7 +13,7 @@ import { Icon } from "@/components/Icon";
 import { Stat } from "@/components/ui/Stat";
 import { inputCls, btnCls } from "@/lib/ui";
 import { fmtDate, fmtDateTime, parseDate, okDate, todayStr } from "@/lib/format";
-import { ALL_INTERNAL_LOCATIONS, INTERNAL_CODES, LEGACY_CODES, LOC_LABEL, COND_LABEL, OP_LABEL, LOCAL_FLOW_OP_LABEL, FM_KIND_LABEL, SIZE_LABEL, SIZES, MACHINE_KINDS, MACHINE_KIND_SHORT } from "@/lib/labels";
+import { ALL_INTERNAL_LOCATIONS, INTERNAL_CODES, LEGACY_CODES, LOC_LABEL, COND_LABEL, OP_LABEL, LOCAL_FLOW_OP_LABEL, FM_KIND_LABEL, SIZE_LABEL, MACHINE_KINDS, MACHINE_KIND_SHORT } from "@/lib/labels";
 import { registerLocationCylinderMove, registerLocationFlowmeterMove } from "../actions";
 import { saveAmbulancePlate } from "../actions";
 
@@ -66,7 +68,7 @@ export default async function LocalDetalhe({ params, searchParams }: { params: P
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1>{name}</h1><p className="mt-1 text-sm text-slate-500">Cilindros, fluxômetros e máquinas de intubação que estão neste local.</p></div>
+        <div><PageTitle icon="building">{name}</PageTitle><p className="mt-1 text-sm text-slate-500">Cilindros, fluxômetros e máquinas de intubação que estão neste local.</p></div>
         <Link href="/localizacao" className="btn btn-secondary"><Icon name="arrowLeft" className="h-4 w-4" />Todos os locais</Link>
       </div>
       <Flash erro={sp.erro} ok={sp.ok} />
@@ -80,13 +82,15 @@ export default async function LocalDetalhe({ params, searchParams }: { params: P
       {LEGACY_CODES.includes(code) && <div className="alert alert-error" role="note"><Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" /><span>Este local guarda o <b>saldo anterior</b> de “Emergência e Estabilização”. Distribua-o usando <b>Transferir para outro local</b> (cilindros e fluxômetros) e, para máquinas, altere o local no cadastro. Ele não recebe novas entradas.</span></div>}
       <section className="space-y-3" aria-labelledby="h-cil">
         <h2 id="h-cil" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Cilindros por tamanho e condição</h2>
-        <div className="card"><table>
-          <thead><tr><th>Tamanho</th><th className="num">Cheios</th><th className="num">Vazios</th><th className="num">Indisponíveis</th><th className="num">Total</th></tr></thead>
-          <tbody>{SIZES.map(s => <tr key={s}><td className="font-medium">{SIZE_LABEL[s]}</td><td className="num">{q(s, "CHEIO")}</td><td className="num">{q(s, "VAZIO")}</td><td className="num">{q(s, "INDISPONIVEL")}</td><td className="num font-semibold">{["CHEIO", "VAZIO", "INDISPONIVEL"].reduce((a, c) => a + q(s, c), 0)}</td></tr>)}
-            <tr className="bg-[#f7faf8] font-semibold"><td>Total</td><td className="num">{bal.filter(b => b.condition === "CHEIO").reduce((a, b) => a + b.quantity, 0)}</td><td className="num">{bal.filter(b => b.condition === "VAZIO").reduce((a, b) => a + b.quantity, 0)}</td><td className="num">{bal.filter(b => b.condition === "INDISPONIVEL").reduce((a, b) => a + b.quantity, 0)}</td><td className="num">{cylTotal}</td></tr></tbody></table></div>
+        <div className="card space-y-3 p-3 sm:p-4">
+          <CylinderGrid balances={bal} detailed />
+          <p className="text-sm font-semibold">Total de cilindros: {cylTotal}</p>
+          {w && <LocationMoveForm locationName={name} mode="cyl" code={code} others={others} action={registerLocationCylinderMove} requestKey={randomUUID()} userName={user.name} today={todayStr()} />}
+        </div>
       </section>
       <section className="space-y-3" aria-labelledby="h-fl">
-        <h2 id="h-fl" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Fluxômetros por tipo</h2>
+        <h2 id="h-fl" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Fluxômetros e máquinas</h2>
+        {w && <LocationMoveForm locationName={name} mode="flow" code={code} others={others} action={registerLocationFlowmeterMove} requestKey={randomUUID()} userName={user.name} today={todayStr()} />}
         <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Stat label={FM_KIND_LABEL.COMUM} value={fq("COMUM")} icon="gauge" /><Stat label={FM_KIND_LABEL.INTUBACAO} value={fq("INTUBACAO")} icon="gauge" tone="neutral" />
           <Stat label="Máquinas de intubação aqui" value={machines.length} icon="activity" />
@@ -106,8 +110,8 @@ export default async function LocalDetalhe({ params, searchParams }: { params: P
           {!machines.length && <p className="card empty-state md:col-span-2">Nenhuma máquina de intubação neste local.</p>}
         </div>
       </section>
-      {w && <LocationMoveForm mode="cyl" code={code} others={others} action={registerLocationCylinderMove} requestKey={randomUUID()} userName={user.name} today={todayStr()} />}
-      {w && <LocationMoveForm mode="flow" code={code} others={others} action={registerLocationFlowmeterMove} requestKey={randomUUID()} userName={user.name} today={todayStr()} />}
+
+
       <section className="space-y-3"><h2>Histórico deste local</h2>
         <form className="card filters flex flex-wrap items-end gap-2 p-3 text-sm"><label>De<input type="date" name="from" defaultValue={sp.from} className={inputCls} /></label><label>Até<input type="date" name="to" defaultValue={sp.to} className={inputCls} /></label><button className={btnCls}>Filtrar</button></form>
         <div className="card"><table>
