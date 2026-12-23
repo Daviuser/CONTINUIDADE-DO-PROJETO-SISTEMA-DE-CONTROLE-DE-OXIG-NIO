@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/perm";
 import { fmtDateTime } from "@/lib/format";
@@ -12,7 +13,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   const users = await db.user.findMany({ orderBy: { name: "asc" } });
   return (
     <div className="space-y-5 max-w-4xl">
-      <h1>Usuários</h1>
+      <PageTitle icon="user">Usuários</PageTitle>
       {erro && <p role="alert" className="alert alert-error">{erro}</p>}
       {ok && <p className="alert alert-ok">Salvo com sucesso.</p>}
       <form action={createUser} className="card p-4 grid md:grid-cols-2 gap-3">

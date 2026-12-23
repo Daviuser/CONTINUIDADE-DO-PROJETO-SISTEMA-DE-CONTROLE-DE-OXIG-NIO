@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { cylinderSummary, flowmeterSummary } from "@/lib/stock";
@@ -26,10 +27,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <>
       {bemvindo === "1" && <WelcomeBanner name={user.name} role={ROLE[user.role] ?? user.role} />}
-      <div><h1>Painel</h1><p className="mt-1 text-sm text-slate-500">Situação atual do estoque de oxigênio, calculada a partir dos registros do sistema.</p></div>
+      <div><PageTitle icon="home">Visão geral</PageTitle><p className="mt-1 text-sm text-slate-500">Estoque de oxigênio e atendimentos do hospital.</p></div>
       <section className="space-y-3" aria-labelledby="h-cil">
-        <h2 id="h-cil" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Cilindros (todas as categorias)</h2>
-        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <h2 id="h-cil" className="text-lg">Cilindros</h2>
+        <div className="stagger metrics">
           <Stat label="Total de cilindros" value={c.total} icon="box" />
           <Stat label="Disponíveis (cheios)" value={c.hCheio} icon="cylinder" />
           <Stat label="Vazios" value={c.hVazio} icon="cylinder" tone="neutral" />
@@ -42,8 +43,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
       <section className="space-y-3" aria-labelledby="h-fm">
-        <h2 id="h-fm" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Fluxômetros e pacientes</h2>
-        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <h2 id="h-fm" className="text-lg">Fluxômetros e pacientes</h2>
+        <div className="stagger metrics">
           <Stat label="Total de fluxômetros" value={f.total} icon="gauge" tone="neutral" />
           <Stat label="Disponíveis no hospital" value={f.hospital} icon="gauge" />
           <Stat label="Em domicílio" value={f.domicilio} icon="home" />
@@ -60,7 +61,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <li key={i} className="flex items-center gap-3 px-4 py-3">
               <span className={"h-2 w-2 shrink-0 rounded-full " + (r.rev ? "bg-laranja-500" : "bg-verde-500")} aria-hidden="true" />
               <span className="min-w-0 flex-1">{r.t}{r.rev && <span className="ml-2 text-xs text-laranja-600">estorno</span>}</span>
-              <time className="shrink-0 text-xs tabular-nums text-slate-400">{fmtDate(r.d)}</time>
+              <time className="shrink-0 text-xs tabular-nums text-slate-500">{fmtDate(r.d)}</time>
             </li>))}
           {!recent.length && <li className="empty-state">Nenhuma movimentação registrada.</li>}
         </ul></section>

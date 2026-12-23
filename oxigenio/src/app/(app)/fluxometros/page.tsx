@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -20,7 +21,7 @@ export default async function Fluxometros({ searchParams }: { searchParams: Prom
     orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }], take: 100 })]);
   return (
     <>
-      <div><h1>Controle de Fluxômetros</h1><p className="mt-1 text-sm text-slate-500">Quantidade total de fluxômetros e onde estão: hospital, domicílio e enfermarias.</p></div>
+      <div><PageTitle icon="gauge">Controle de Fluxômetros</PageTitle><p className="mt-1 text-sm text-slate-500">Quantidade total de fluxômetros e onde estão: hospital, domicílio e enfermarias.</p></div>
       <Flash erro={sp.erro} ok={sp.ok} />
       {w ? <FlowmeterEditor current={{ total: s.total, domicilio: s.domicilio, enfermarias: s.enfermarias, maquinas: s.maquinas + s.maquinasIntub, locais: s.locais }} action={saveFlowmeterStock} requestKey={randomUUID()} /> : (
         <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">

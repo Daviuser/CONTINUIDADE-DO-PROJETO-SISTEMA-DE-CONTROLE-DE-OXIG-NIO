@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -27,7 +28,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Pacientes em Uso de Oxigênio em Domicílio</h1>
+        <PageTitle icon="users">Pacientes em Uso de Oxigênio em Domicílio</PageTitle>
         {user.role !== "CONSULTA" && <Link href="/pacientes/novo" className={btnCls}>Novo paciente</Link>}
       </div>
       <form className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 card p-3">

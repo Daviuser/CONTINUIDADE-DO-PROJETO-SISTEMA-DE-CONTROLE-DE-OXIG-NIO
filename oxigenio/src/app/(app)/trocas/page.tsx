@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { requireUser } from "@/lib/auth";
 import { randomUUID } from "crypto";
 import { Flash } from "../_components/MoveForm";
@@ -16,7 +17,7 @@ export default async function Trocas({ searchParams }: { searchParams: Promise<R
   const total = pend.reduce((a, p) => a + p.pending, 0);
   return (
     <>
-      <div><h1>Troca com o Fornecedor</h1><p className="mt-1 text-sm text-slate-500">Registre aqui somente os cilindros <b>vazios</b> enviados ou entregues ao fornecedor. A chegada dos cilindros <b>cheios</b> é registrada em <b>Abastecimento</b>.</p></div>
+      <div><PageTitle icon="truck">Troca com o Fornecedor</PageTitle><p className="mt-1 text-sm text-slate-500">Registre aqui somente os cilindros <b>vazios</b> enviados ou entregues ao fornecedor. A chegada dos cilindros <b>cheios</b> é registrada em <b>Abastecimento</b>.</p></div>
       <Flash erro={sp.erro} ok={sp.ok} />
       <section className="space-y-3" aria-labelledby="h-pend">
         <h2 id="h-pend" className="text-xs font-semibold uppercase tracking-wider text-slate-500">Vazios com o fornecedor (aguardando troca)</h2>

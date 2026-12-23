@@ -4,8 +4,8 @@ export async function CylinderSummary() {
   const { rows, totals: t } = await cylinderSummary();
   const H = ["Categoria", "Total", "Disponíveis (cheios)", "Vazios", "Em domicílio", "Nas enfermarias", "Nas máquinas", "Nos setores", "Com o fornecedor", "Indisponíveis"];
   return (
-    <div className="card">
-      <table>
+    <div className="card" role="region" tabIndex={0} aria-label="Saldos de cilindros por categoria">
+      <table className="summary-table">
         <thead><tr>{H.map((h, i) => <th key={h} className={i ? "num" : ""}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map(r => (<tr key={r.size}><td className="font-medium">{r.label}</td><td className="num font-semibold">{r.total}</td>

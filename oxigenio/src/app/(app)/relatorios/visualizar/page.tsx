@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { paramsSchema, toQuery, REPORT_TYPES } from "@/lib/reports/params";
@@ -14,7 +15,7 @@ export default async function Visualizar({ searchParams }: { searchParams: Promi
   const q = toQuery(p.data);
   return (
     <>
-      <div><h1>{meta.label}</h1><p className="mt-1 text-sm text-slate-500">Visualização do PDF (A4, pronto para impressão e assinatura).</p></div>
+      <div><PageTitle icon="chart">{meta.label}</PageTitle><p className="mt-1 text-sm text-slate-500">Visualização do PDF (A4, pronto para impressão e assinatura).</p></div>
       <PdfViewer src={`/relatorios/pdf?${q}`} downloadHref={`/relatorios/pdf?${q}&download=1`} />
     </>
   );

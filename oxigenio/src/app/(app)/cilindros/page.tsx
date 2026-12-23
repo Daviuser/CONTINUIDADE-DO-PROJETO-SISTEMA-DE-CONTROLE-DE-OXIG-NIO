@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { randomUUID } from "crypto";
 import { requireUser } from "@/lib/auth";
 import { cylinderSummary } from "@/lib/stock";
@@ -15,7 +16,7 @@ export default async function Cilindros({ searchParams }: { searchParams: Promis
   const { rows } = await cylinderSummary();
   return (
     <>
-      <div><h1>Controle de Cilindros</h1><p className="mt-1 text-sm text-slate-500">Quantidade de cilindros por categoria: total, vazios, em domicílio, nas enfermarias e disponíveis.</p></div>
+      <div><PageTitle icon="cylinder">Controle de Cilindros</PageTitle><p className="mt-1 text-sm text-slate-500">Quantidade de cilindros por categoria: total, vazios, em domicílio, nas enfermarias e disponíveis.</p></div>
       <Flash erro={sp.erro} ok={sp.ok} />
       {w ? <CylinderEditor rows={rows.map(r => ({ ...r, vazios: r.hVazio, indisp: r.hIndisp }))} action={saveCylinderStock} requestKey={randomUUID()} /> : <CylinderSummary />}
       <LocationTable mode="cyl" />

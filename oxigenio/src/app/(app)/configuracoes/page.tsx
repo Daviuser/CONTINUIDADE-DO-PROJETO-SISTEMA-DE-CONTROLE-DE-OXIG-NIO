@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/perm";
 import { inputCls, btnCls, btn2Cls } from "@/lib/ui";
@@ -10,7 +11,7 @@ export default async function Config({ searchParams }: { searchParams: Promise<{
   const [types, locs] = await Promise.all([db.cylinderType.findMany({ orderBy: { size: "asc" } }), db.location.findMany({ orderBy: { name: "asc" } })]);
   return (
     <div className="space-y-6 max-w-3xl">
-      <h1>Configurações</h1>
+      <PageTitle icon="settings">Configurações</PageTitle>
       {erro && <p role="alert" className="alert alert-error">{erro}</p>}
       {ok && <p className="alert alert-ok">Salvo com sucesso.</p>}
       <section className="space-y-2"><h2 className="font-semibold">Tipos de cilindro</h2>

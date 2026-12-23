@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { randomUUID } from "crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -29,7 +30,7 @@ export default async function Maquina({ params, searchParams }: { params: Promis
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1>{m.name}</h1><p className="mt-1 text-sm text-slate-500">{m.code ? `Identificação: ${m.code} · ` : ""}Local: {LOC_LABEL[m.location.code]} · <span className={"badge " + (m.active ? "badge-ok" : "badge-muted")}>{m.active ? "Ativa" : "Inativa"}</span></p></div>
+        <div><PageTitle icon="activity">{m.name}</PageTitle><p className="mt-1 text-sm text-slate-500">{m.code ? `Identificação: ${m.code} · ` : ""}Local: {LOC_LABEL[m.location.code]} · <span className={"badge " + (m.active ? "badge-ok" : "badge-muted")}>{m.active ? "Ativa" : "Inativa"}</span></p></div>
         <Link href="/maquinas" className="btn btn-secondary"><Icon name="arrowLeft" className="h-4 w-4" />Voltar</Link>
       </div>
       {m.notes && <p className="text-sm text-slate-600">{m.notes}</p>}

@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { OP_LABEL } from "@/lib/labels";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -24,7 +25,7 @@ export default async function Paciente({ params, searchParams }: { params: Promi
   const writer = user.role !== "CONSULTA";
   return (
     <div className="space-y-6 max-w-4xl">
-      <div><h1>{p.fullName}</h1>
+      <div><PageTitle icon="users">{p.fullName}</PageTitle>
         <p className="text-sm text-neutral-500">{p.status === "ATIVO" ? "Ativo" : `Inativo desde ${fmtDate(p.endDate)}`} · início em {fmtDate(p.startDate)}</p></div>
       {erro && <p role="alert" className="alert alert-error">{erro}</p>}
       {ok && <p className="alert alert-ok">Salvo com sucesso.</p>}

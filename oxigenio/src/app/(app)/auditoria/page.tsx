@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -25,7 +26,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
   const href = (n: number) => `/auditoria?${new URLSearchParams({ ...(Object.fromEntries(Object.entries(sp).filter(([, v]) => v)) as Record<string, string>), page: String(n) })}`;
   return (
     <div className="space-y-4">
-      <h1>Auditoria</h1>
+      <PageTitle icon="shield">Auditoria</PageTitle>
       <form className="card filters p-3 flex flex-wrap gap-2 items-end text-sm">
         <label>De<input type="date" name="from" defaultValue={sp.from} className={inputCls} /></label>
         <label>Até<input type="date" name="to" defaultValue={sp.to} className={inputCls} /></label>

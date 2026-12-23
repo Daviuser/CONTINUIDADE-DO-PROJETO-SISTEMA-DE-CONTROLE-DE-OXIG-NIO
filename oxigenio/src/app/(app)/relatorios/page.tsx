@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { Icon } from "@/components/Icon";
@@ -17,7 +18,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   const patients = w ? await db.patient.findMany({ orderBy: { fullName: "asc" }, select: { id: true, fullName: true } }) : [];
   return (
     <>
-      <div><h1>Relatórios</h1><p className="mt-1 text-sm text-slate-500">Gere documentos em PDF (A4) com espaço para assinatura física. Os dados refletem os registros existentes no momento da emissão.</p></div>
+      <div><PageTitle icon="chart">Relatórios</PageTitle><p className="mt-1 text-sm text-slate-500">Gere documentos em PDF (A4) com espaço para assinatura física. Os dados refletem os registros existentes no momento da emissão.</p></div>
       <Flash erro={sp.erro} />
       <form action="/relatorios/visualizar" method="get" className="space-y-6">
         <fieldset className="space-y-3">

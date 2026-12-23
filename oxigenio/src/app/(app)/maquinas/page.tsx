@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/ui/PageTitle";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -16,7 +17,7 @@ export default async function Maquinas({ searchParams }: { searchParams: Promise
   const machines = await db.machine.findMany({ where: localOk ? { location: { code: sp.local } } : {}, orderBy: [{ active: "desc" }, { name: "asc" }], include: { location: true, items: true } });
   return (
     <>
-      <div><h1>Máquinas de Intubação</h1><p className="mt-1 text-sm text-slate-500">Cadastro das máquinas e dos cilindros e fluxômetros que cada uma utiliza. Os itens saem do estoque do hospital e voltam por devolução, sem contar duas vezes.</p></div>
+      <div><PageTitle icon="activity">Máquinas de Intubação</PageTitle><p className="mt-1 text-sm text-slate-500">Cadastro das máquinas e dos cilindros e fluxômetros que cada uma utiliza. Os itens saem do estoque do hospital e voltam por devolução, sem contar duas vezes.</p></div>
       <Flash erro={sp.erro} ok={sp.ok} />
       <form className="card filters flex flex-wrap items-end gap-2 p-3 text-sm"><label>Filtrar por local<select name="local" defaultValue={localOk ? sp.local : ""} className={inputCls}><option value="">Todos os locais</option>{MACHINE_LOCATIONS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label><button className="btn btn-secondary">Filtrar</button></form>
       {w && (
