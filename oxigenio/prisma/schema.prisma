@@ -188,6 +188,8 @@ model Patient {
   neighborhood  String?
   village       String?
   reference     String?
+  beds          Int @default(0)
+  bedMovements  BedMovement[]
   cylinderP     Int          @default(0)
   cylinderM     Int          @default(0)
   cylinderG     Int          @default(0)
@@ -206,6 +208,18 @@ model Patient {
   @@index([fullName])
   @@index([neighborhood])
   @@index([village])
+}
+
+model BedMovement {
+  id              String   @id @default(cuid())
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  delta           Int
+  occurredAt      DateTime @default(now())
+  createdById     String
+  responsibleName String
+  requestKey      String   @unique
+  @@index([patientId, occurredAt])
 }
 
 model FlowmeterBalance {

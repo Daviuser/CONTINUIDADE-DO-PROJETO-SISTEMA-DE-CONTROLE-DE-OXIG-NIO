@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
-import { changes, countsSchema } from "@/lib/patient-cylinders";
+import { changes, equipmentSchema } from "@/lib/patient-cylinders";
 import { recordMovement, StockError } from "@/lib/stock";
 import { audit } from "@/lib/audit";
 import { requireWriter } from "@/lib/perm";
@@ -18,7 +18,7 @@ const schema = z.object({
   neighborhood: z.string().optional(),
   village: z.string().optional(),
   reference: z.string().optional(),
-  ...countsSchema.shape,
+  ...equipmentSchema.shape,
   version: z.string().datetime().optional(),
   requestKey: z.string().uuid(),
   returnCondition: z.enum(["VAZIO", "CHEIO"]).default("VAZIO"),
@@ -43,9 +43,18 @@ export async function savePatient(fd: FormData) {
       if (id && (!before || before.updatedAt.toISOString() !== version)) {
         throw new StockError("Ficha alterada. Confira as quantidades atuais antes de salvar novamente.");
       }
+      const delta = data.beds - (before?.beds ?? 0);
+      if (delta && before?.status === "INATIVO") {
+        throw new StockError("Reative o acompanhamento para movimentar camas.");
+      }
       const patient = id
         ? await tx.patient.update({ where: { id, updatedAt: before!.updatedAt }, data })
         : await tx.patient.create({ data: { ...data, id: requestKey, responsibleId: data.responsibleId ?? user.id } });
+      if (delta) {
+        await tx.bedMovement.create({ data: {
+          patientId: patient.id, delta, requestKey, createdById: user.id, responsibleName: user.name,
+        } });
+      }
       for (const { size, delta } of changes(patient, { cylinderP, cylinderM, cylinderG })) {
         const home = { loc: "DOMICILIO", cond: "CHEIO" } as const;
         await recordMovement(tx, {

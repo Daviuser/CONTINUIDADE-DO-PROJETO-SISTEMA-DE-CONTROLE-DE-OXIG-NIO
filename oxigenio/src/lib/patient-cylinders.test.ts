@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
-import { countsSchema, changes } from "./patient-cylinders";
+import { countsSchema, equipmentSchema, changes } from "./patient-cylinders";
 import { recordMovement, type MoveInput } from "./stock";
 
 vi.mock("server-only", () => ({}));
@@ -14,6 +14,19 @@ describe("Cilindros do paciente", () => {
       { size: "P", delta: 3 }, { size: "M", delta: -1 },
     ]);
     expect(changes(counts, counts)).toEqual([]);
+  });
+
+  it.each([0, 2])("mantém camas separadas de %i cilindros P", cylinderP => {
+    const counts = { cylinderP, cylinderM: 0, cylinderG: 0 };
+    const equipment = equipmentSchema.parse({
+      cylinderP: String(cylinderP), cylinderM: "0", cylinderG: "0", beds: "2",
+    });
+    expect(equipment).toEqual({ ...counts, beds: 2 });
+    expect(changes(counts, equipment)).toEqual([]);
+  });
+
+  it.each(["-1", "1.5", "1e2", "", "2147483648", undefined])("rejeita total de camas inválido %s", beds => {
+    expect(equipmentSchema.safeParse({ ...input, beds }).success).toBe(false);
   });
 
   it.each(["-1", "1.5", "1e2", "", "2147483648", undefined])("rejeita quantidade inválida %s", value => {

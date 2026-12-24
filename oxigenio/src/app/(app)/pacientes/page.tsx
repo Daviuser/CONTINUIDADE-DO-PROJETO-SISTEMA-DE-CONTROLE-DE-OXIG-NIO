@@ -28,7 +28,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle icon="users">Pacientes em Uso de Oxigênio em Domicílio</PageTitle>
+        <PageTitle icon="users">Pacientes em domicílio</PageTitle>
         {user.role !== "CONSULTA" && <Link href="/pacientes/novo" className={btnCls}>Novo paciente</Link>}
       </div>
       <form className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 card p-3">
@@ -41,15 +41,16 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
       </form>
       <div className="overflow-x-auto card">
         <table className="w-full text-sm">
-          <thead><tr>{["Nome", "Bairro", "Povoado", "P", "M", "G", "Total", "Início", "Situação"].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Nome", "Bairro", "Povoado", "P", "M", "G", "Cilindros", "Camas", "Início", "Situação"].map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map(p => (
             <tr key={p.id} className="border-t hover:bg-neutral-50">
               <td><Link className="text-verde-700 underline" href={`/pacientes/${p.id}`}>{p.fullName}</Link></td>
               <td>{p.neighborhood ?? "—"}</td><td>{p.village ?? "—"}</td>
               <td>{p.cylinderP}</td><td>{p.cylinderM}</td><td>{p.cylinderG}</td><td>{p.cylinderP + p.cylinderM + p.cylinderG}</td>
+              <td>{p.beds}</td>
               <td>{fmtDate(p.startDate)}</td>
               <td><span className={"badge " + (p.status === "ATIVO" ? "badge-ok" : "badge-muted")}>{p.status === "ATIVO" ? "Ativo" : "Inativo"}</span></td></tr>))}
-            {!rows.length && <tr><td colSpan={9} className="empty-state">Nenhum paciente encontrado.</td></tr>}
+            {!rows.length && <tr><td colSpan={10} className="empty-state">Nenhum paciente encontrado.</td></tr>}
           </tbody></table></div>
       <div className="flex items-center gap-3 text-sm">
         {page > 1 && <Link className={btn2Cls} href={href(page - 1)}>Anterior</Link>}

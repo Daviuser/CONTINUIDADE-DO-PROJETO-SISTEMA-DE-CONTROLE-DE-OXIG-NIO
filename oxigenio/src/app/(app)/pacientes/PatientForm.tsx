@@ -1,3 +1,4 @@
+import { BedField } from "./BedField";
 import { randomUUID } from "crypto";
 import { sizes, field } from "@/lib/patient-cylinders";
 import { inputCls } from "@/lib/ui";
@@ -21,6 +22,7 @@ export function PatientForm({ p, readOnly }: { p?: Patient; readOnly?: boolean }
       <div className="md:col-span-2"><F n="reference" label="Referência para localização" def={p?.reference} /></div>
       <input type="hidden" name="requestKey" value={randomUUID()} />
       {p && <input type="hidden" name="version" value={p.updatedAt.toISOString()} />}
+      <BedField current={p?.beds ?? 0} locked={!!readOnly || p?.status === "INATIVO"} />
       <fieldset className="md:col-span-2 space-y-2">
         <legend className="text-sm font-semibold">Cilindros com o paciente</legend>
         <div className="grid grid-cols-3 gap-3">

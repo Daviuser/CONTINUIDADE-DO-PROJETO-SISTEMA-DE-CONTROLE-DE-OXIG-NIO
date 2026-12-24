@@ -45,6 +45,22 @@ function dateFilter(p: ReportParams) {
   if (through) through.setUTCDate(through.getUTCDate() + 1);
   return { gte: new Date(`${from}${REPORT_TIME_ZONE_OFFSET}`), ...(through ? { lt: through } : {}) };
 }
+function bedHistory(p: ReportParams) {
+  if (p.size || p.supplier || p.local) return [];
+  return db.bedMovement.findMany({
+    where: {
+      occurredAt: dateFilter(p), patientId: p.patient,
+      responsibleName: p.responsible ? { contains: p.responsible, mode: "insensitive" } : undefined,
+      patient: {
+        neighborhood: p.bairro ? { contains: p.bairro, mode: "insensitive" } : undefined,
+        village: p.povoado ? { contains: p.povoado, mode: "insensitive" } : undefined,
+      },
+    },
+    include: { patient: { select: { fullName: true, address: true } } },
+    orderBy: { occurredAt: "asc" }, take: LIMIT,
+  });
+}
+
 function stockWhere(p: ReportParams, ops: StockOperation[], validOnly: boolean): Prisma.StockMovementWhereInput {
   const w: Prisma.StockMovementWhereInput = { operation: { in: ops } };
   if (validOnly) { w.status = "CONFIRMADA"; w.reversalOfId = null; }
@@ -144,28 +160,37 @@ export async function buildReport(p: ReportParams, user: { role: Role; name: str
   if (p.type === "domiciliar") {
     const rows = await db.stockMovement.findMany({ where: stockWhere(p, ["ENTREGA_DOMICILIAR", "RECOLHIMENTO_DOMICILIAR", "SUBSTITUICAO_DOMICILIAR"], true), orderBy: ORDER, take: LIMIT,
       include: { cylinderType: true, patient: { select: { fullName: true, address: true, neighborhood: true, village: true, flowLpm: true } } } });
+    const beds = await bedHistory(p);
     const patients = await db.patient.findMany({
       where: {
         id: p.patient,
         neighborhood: p.bairro ? { contains: p.bairro, mode: "insensitive" } : undefined,
         village: p.povoado ? { contains: p.povoado, mode: "insensitive" } : undefined,
-        OR: sizes.filter(size => !p.size || size === p.size).map(size => ({ [field(size)]: { gt: 0 } })),
+        OR: [...(p.size ? [] : [{ beds: { gt: 0 } }]), ...sizes.filter(size => !p.size || size === p.size).map(size => ({ [field(size)]: { gt: 0 } }))],
       },
-      select: { fullName: true, address: true, cylinderP: true, cylinderM: true, cylinderG: true },
+      select: { fullName: true, address: true, beds: true, cylinderP: true, cylinderM: true, cylinderG: true },
       orderBy: { fullName: "asc" },
     });
     const swaps = sum(rows.filter(r => r.operation === "SUBSTITUICAO_DOMICILIAR").map(r => r.quantity));
     const ent = sum(rows.filter(r => r.operation === "ENTREGA_DOMICILIAR").map(r => r.quantity));
     const rec = sum(rows.filter(r => r.operation === "RECOLHIMENTO_DOMICILIAR").map(r => r.quantity));
-    return { ...base, landscape: true, title: "CONTROLE DE PACIENTES EM USO DE OXIGÊNIO EM DOMICÍLIO", filename: `controle-domiciliar-${stamp}`,
-      blocks: [{ columns: [{ header: "Data", width: 50 }, { header: "Nome do paciente", width: 120 }, { header: "Endereço", width: 120 }, { header: "Bairro", width: 62 }, { header: "Povoado", width: 62 }, { header: "Operação", width: 62 }, { header: "Tipo", width: 26, align: "center" }, { header: "Qtd.", width: 26, align: "right" }, { header: "Fluxo informado", width: 52 }, { header: "Responsável", width: 76 }, { header: "Assinatura", width: "*" }],
+    return { ...base, landscape: true, title: "EQUIPAMENTOS EM DOMICÍLIO", filename: `controle-domiciliar-${stamp}`,
+      blocks: [{ heading: "CILINDROS", columns: [{ header: "Data", width: 50 }, { header: "Nome do paciente", width: 120 }, { header: "Endereço", width: 120 }, { header: "Bairro", width: 62 }, { header: "Povoado", width: 62 }, { header: "Operação", width: 62 }, { header: "Tipo", width: 26, align: "center" }, { header: "Qtd.", width: 26, align: "right" }, { header: "Fluxo informado", width: 52 }, { header: "Responsável", width: 76 }, { header: "Assinatura", width: "*" }],
         rows: rows.map(r => [fmtDate(r.occurredAt), r.patient?.fullName ?? "—", dash(r.patient?.address), dash(r.patient?.neighborhood), dash(r.patient?.village),
           r.operation === "ENTREGA_DOMICILIAR" ? "Entrega" : r.operation === "SUBSTITUICAO_DOMICILIAR" ? "Substituição" : "Recolhimento", r.cylinderType.size, r.quantity, dash(r.patient?.flowLpm), r.responsibleName, ""]),
         note: [`Total entregue: ${ent} · Total recolhido: ${rec} · Substituições: ${swaps}.`, "Fluxo informado: valor do cadastro do paciente.", limitNote(rows.length)].filter(Boolean).join(" ") },
+        ...(!p.size ? [{
+          heading: "CAMAS HOSPITALARES",
+          columns: [{ header: "Data e hora", width: 90 }, { header: "Paciente" }, { header: "Endereço" },
+            { header: "Operação", width: 68 }, { header: "Qtd.", width: 32 }, { header: "Responsável" }, { header: "Assinatura" }],
+          rows: beds.map(m => [fmtDateTime(m.occurredAt), m.patient.fullName, m.patient.address,
+            m.delta > 0 ? "Entrega" : "Devolução", Math.abs(m.delta), m.responsibleName, ""]),
+          note: limitNote(beds.length),
+        }] : []),
         { heading: "POSIÇÃO ATUAL POR PACIENTE", columns: [{ header: "Paciente", width: "*" }, { header: "Endereço", width: "*" },
-            ...sizes.map(header => ({ header, width: 42, align: "right" as const }))],
-          rows: patients.map(patient => [patient.fullName, patient.address, ...sizes.map(size => patient[field(size)])]),
-          totals: ["Total", "", ...sizes.map(size => sum(patients.map(patient => patient[field(size)])))],
+            ...sizes.map(header => ({ header, width: 42, align: "right" as const })), { header: "Camas", width: 52, align: "right" }],
+          rows: patients.map(patient => [patient.fullName, patient.address, ...sizes.map(size => patient[field(size)]), patient.beds]),
+          totals: ["Total", "", ...sizes.map(size => sum(patients.map(patient => patient[field(size)]))), sum(patients.map(patient => patient.beds))],
           note: "Todas as categorias dos pacientes com vínculo atual. Período e responsável se aplicam apenas às movimentações." }],
       signatures: SIGNATURES };
   }
@@ -201,27 +226,32 @@ export async function buildReport(p: ReportParams, user: { role: Role; name: str
   }
 
   if (p.type === "movimentacoes") {
-    const [sm, fm, lf] = await Promise.all([
+    const [sm, fm, lf, beds] = await Promise.all([
       db.stockMovement.findMany({ where: stockWhere(p, ALL_OPS, false), orderBy: ORDER, take: LIMIT,
         include: { cylinderType: true, fromLocation: true, toLocation: true, patient: { select: { fullName: true } } } }),
       p.size || p.supplier || p.patient || p.bairro || p.povoado || p.local ? Promise.resolve([]) : db.flowmeterMovement.findMany({ where: flowWhere(p, false), orderBy: ORDER, take: LIMIT }),
-      p.size || p.supplier || p.patient || p.bairro || p.povoado ? Promise.resolve([]) : db.flowmeterLocationMovement.findMany({ where: lfWhere(p), orderBy: ORDER, take: LIMIT, include: { fromLocation: true, toLocation: true } })]);
+      p.size || p.supplier || p.patient || p.bairro || p.povoado ? Promise.resolve([]) : db.flowmeterLocationMovement.findMany({ where: lfWhere(p), orderBy: ORDER, take: LIMIT, include: { fromLocation: true, toLocation: true } }), bedHistory(p)]);
     const personal = user.role !== "CONSULTA";
     const status = (s: string, rev: string | null) => (rev ? "Estorno" : s === "ESTORNADA" ? "Estornada" : "Confirmada");
     const all = [
+      ...beds.map(m => ({ at: m.occurredAt, c: m.occurredAt, cells: [
+        fmtDateTime(m.occurredAt), "Camas", m.delta > 0 ? "Entrega" : "Devolução", "—", Math.abs(m.delta),
+        m.delta > 0 ? "Hospital → Domicílio" : "Domicílio → Hospital", personal ? m.patient.fullName : "—",
+        m.responsibleName, "Confirmada",
+      ] as Cell[] })),
       ...sm.map(m => ({ at: m.occurredAt, c: m.createdAt, cells: [fmtDate(m.occurredAt), "Cilindros", OP_LABEL[m.operation], m.cylinderType.size, m.quantity, `${loc(m.fromLocation, m.fromCondition)} → ${loc(m.toLocation, m.toCondition)}`, personal ? (m.patient?.fullName ?? m.supplier ?? "—") : (m.supplier ?? "—"), m.responsibleName, status(m.status, m.reversalOfId)] as Cell[] })),
       ...fm.map(m => ({ at: m.occurredAt, c: m.createdAt, cells: [fmtDate(m.occurredAt), "Fluxômetros", FM_OP_LABEL[m.operation], "—", m.quantity, `${m.fromLocation ? FM_LOC_LABEL[m.fromLocation] : "—"} → ${m.toLocation ? FM_LOC_LABEL[m.toLocation] : "—"}`, "—", m.responsibleName, status(m.status, m.reversalOfId)] as Cell[] })),
       ...lf.map(m => ({ at: m.occurredAt, c: m.createdAt, cells: [fmtDate(m.occurredAt), "Fluxômetros (local)", LOCAL_FLOW_OP_LABEL[m.operation], "—", m.quantity,
         `${m.fromLocation ? LOC_LABEL[m.fromLocation.code] : "Estoque central"} → ${m.toLocation ? LOC_LABEL[m.toLocation.code] : (m.operation === "RETIRADA" ? "Baixa" : "Estoque central")}`, FM_KIND_LABEL[m.kind], m.responsibleName, "Confirmada"] as Cell[] })),
     ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.c.getTime() - b.c.getTime());
-    return { ...base, landscape: true, title: "HISTÓRICO DE MOVIMENTAÇÕES DE OXIGÊNIO", filename: `historico-movimentacoes-${stamp}`,
+    return { ...base, landscape: true, title: "HISTÓRICO DE MOVIMENTAÇÕES", filename: `historico-movimentacoes-${stamp}`,
       blocks: [{ columns: [{ header: "Data", width: 50 }, { header: "Registro", width: 56 }, { header: "Operação", width: 130 }, { header: "Tipo", width: 28, align: "center" }, { header: "Qtd.", width: 30, align: "right" }, { header: "De → Para", width: 150 }, { header: "Fornecedor / Paciente", width: 100 }, { header: "Responsável", width: "*" }, { header: "Situação", width: 56 }],
-        rows: all.map(a => a.cells), note: "Movimentações estornadas e seus estornos aparecem para rastreabilidade e se anulam no saldo." + (limitNote(Math.max(sm.length, fm.length)) ? " " + limitNote(Math.max(sm.length, fm.length)) : "") }],
+        rows: all.map(a => a.cells), note: "Movimentações estornadas e seus estornos aparecem para rastreabilidade e se anulam no saldo." + (limitNote(Math.max(sm.length, fm.length, lf.length, beds.length)) ? " " + limitNote(Math.max(sm.length, fm.length, lf.length, beds.length)) : "") }],
       signatures: SIGNATURES };
   }
 
   if (p.type === "localizacao") {
-    const linked = await db.patient.aggregate({ _sum: { cylinderP: true, cylinderM: true, cylinderG: true } });
+    const linked = await db.patient.aggregate({ _sum: { cylinderP: true, cylinderM: true, cylinderG: true, beds: true } });
     const codes = p.local ? [p.local] : INTERNAL_CODES;
     const where = { location: { code: { in: codes } } };
     const [bal, fs, machines] = await Promise.all([
@@ -238,7 +268,7 @@ export async function buildReport(p: ReportParams, user: { role: Role; name: str
         { heading: "CILINDROS E FLUXÔMETROS POR LOCAL",
           columns: [{ header: "Local", width: "*" }, { header: "Cheios (P / M / G)", align: "center" }, { header: "Vazios (P / M / G)", align: "center" }, { header: "Indisp.", width: 38, align: "right" }, { header: "Fluxôm. comuns", width: 50, align: "right" }, { header: "Fluxôm. intub.", width: 50, align: "right" }, { header: "Máquinas", width: 44, align: "right" }],
           rows: locs.map(l => [l.name, pmg(l.code, "CHEIO"), pmg(l.code, "VAZIO"), sum(bal.filter(x => x.location.code === l.code && x.condition === "INDISPONIVEL").map(x => x.quantity)), fq(l.code, "COMUM"), fq(l.code, "INTUBACAO"), machines.filter(m => m.location.code === l.code).length]),
-          note: "Itens dentro de máquinas de intubação aparecem na lista abaixo e não são contados nas colunas de cilindros e fluxômetros do local." + (p.local ? "" : " Vinculados a pacientes em domicílio (P / M / G): " + sizes.map(size => linked._sum[field(size)] ?? 0).join(" / ")) },
+          note: "Itens dentro de máquinas de intubação aparecem na lista abaixo e não são contados nas colunas de cilindros e fluxômetros do local." + (p.local ? "" : " Vinculados a pacientes em domicílio (P / M / G): " + sizes.map(size => linked._sum[field(size)] ?? 0).join(" / ") + " · Camas: " + (linked._sum.beds ?? 0)) },
         { heading: "MÁQUINAS DE INTUBAÇÃO POR LOCAL", columns: [{ header: "Local", width: "*" }, { header: "Máquina", width: "*" }, { header: "Identificação", width: 80 }, { header: "Itens na máquina", width: "*" }],
           rows: machines.map(m => [LOC_LABEL[m.location.code] ?? m.location.code, m.name, dash(m.code), m.items.filter(i => i.quantity > 0).map(i => `${MACHINE_KIND_SHORT[i.kind]}: ${i.quantity}`).join(" · ") || "—"]) }],
       signatures: SIGNATURES };
@@ -253,7 +283,7 @@ export async function buildReport(p: ReportParams, user: { role: Role; name: str
   const pf = pend.filter(x => x.pending !== 0);
   return { ...base, title: "RELATÓRIO CONSOLIDADO DO PERÍODO", filename: `consolidado-periodo-${stamp}`,
     blocks: [
-      { ...inv[0], heading: "POSIÇÃO ATUAL — CILINDROS" }, { ...inv[1], heading: "POSIÇÃO ATUAL — FLUXÔMETROS", note: `Pacientes ativos em oxigenoterapia domiciliar: ${ativos}.` },
+      { ...inv[0], heading: "POSIÇÃO ATUAL — CILINDROS" }, { ...inv[1], heading: "POSIÇÃO ATUAL — FLUXÔMETROS", note: `Pacientes ativos em acompanhamento domiciliar: ${ativos}.` },
       { heading: "MOVIMENTAÇÕES DO PERÍODO — CILINDROS", columns: [{ header: "Operação", width: "*" }, { header: "Registros", width: 70, align: "right" }, { header: "Quantidade", width: 80, align: "right" }],
         rows: g.map(x => [OP_LABEL[x.operation], x._count._all, x._sum.quantity ?? 0]) },
       { heading: "MOVIMENTAÇÕES DO PERÍODO — FLUXÔMETROS", columns: [{ header: "Operação", width: "*" }, { header: "Registros", width: 70, align: "right" }, { header: "Quantidade", width: 80, align: "right" }],

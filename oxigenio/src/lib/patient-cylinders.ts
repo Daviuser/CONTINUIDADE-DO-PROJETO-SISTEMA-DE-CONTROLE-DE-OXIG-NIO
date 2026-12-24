@@ -9,6 +9,8 @@ const quantity = z.string().regex(/^\d+$/, "Informe uma quantidade inteira não 
   .transform(Number).pipe(z.number().int().max(2147483647));
 export const countsSchema = z.object({ cylinderP: quantity, cylinderM: quantity, cylinderG: quantity });
 
+export const equipmentSchema = countsSchema.extend({ beds: quantity });
+
 export function changes(before: Counts, after: Counts) {
   return sizes.map(size => ({ size, delta: after[field(size)] - before[field(size)] }))
     .filter(change => change.delta !== 0);

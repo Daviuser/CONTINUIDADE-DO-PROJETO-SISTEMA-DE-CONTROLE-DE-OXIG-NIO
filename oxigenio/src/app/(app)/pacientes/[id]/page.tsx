@@ -15,7 +15,8 @@ export default async function Paciente({ params, searchParams }: { params: Promi
   const { id } = await params; const { erro, ok } = await searchParams;
   const p = await db.patient.findUnique({ where: { id } });
   if (!p) notFound();
-  const [moves, tot] = await Promise.all([
+  const [beds, moves, tot] = await Promise.all([
+    db.bedMovement.findMany({ where: { patientId: id }, orderBy: { occurredAt: "desc" } }),
     db.stockMovement.findMany({ where: { patientId: id }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }], take: 50, include: { cylinderType: true } }),
     db.stockMovement.groupBy({ by: ["operation"], where: { patientId: id, status: "CONFIRMADA", reversalOfId: null }, _sum: { quantity: true } }),
   ]);
@@ -44,7 +45,16 @@ export default async function Paciente({ params, searchParams }: { params: Promi
             <button className={btnCls}>Reativar acompanhamento</button></>)}
           <p className="text-xs text-neutral-500 w-full">O histórico do paciente é sempre preservado.</p>
         </form>)}
-      <section><h2 className="font-semibold mb-2">Histórico de movimentações domiciliares</h2>
+      <section><h2 className="font-semibold mb-2">Histórico de camas hospitalares</h2>
+        <ul className="card divide-y text-sm">
+          {beds.map(m => <li key={m.id} className="flex flex-wrap gap-x-4 gap-y-1 p-3">
+            <strong>{m.delta > 0 ? "Entrega" : "Devolução"} · {Math.abs(m.delta)}</strong>
+            <span>{fmtDateTime(m.occurredAt)}</span><span>{m.responsibleName}</span>
+          </li>)}
+          {!beds.length && <li className="empty-state">Nenhuma movimentação de camas.</li>}
+        </ul>
+      </section>
+      <section><h2 className="font-semibold mb-2">Histórico de cilindros</h2>
         <p className="text-sm text-neutral-600 mb-2">Registrados no sistema: {delivered} entregue(s) · {collected} recolhido(s). Registre novas operações em “Entregas e recolhimentos”.</p>
         <div className="card overflow-x-auto"><table className="w-full text-sm">
           <thead><tr>{["Data", "Operação", "Categoria", "Qtd.", "Responsável", "Situação"].map(h => <th key={h}>{h}</th>)}</tr></thead>

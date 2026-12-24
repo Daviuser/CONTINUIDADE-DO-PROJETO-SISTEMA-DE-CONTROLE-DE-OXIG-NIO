@@ -10,7 +10,7 @@ export const REPORT_TYPES: { id: ReportId; label: string; desc: string; icon: st
   { id: "trocas", label: "Trocas com fornecedores", desc: "Vazios enviados, cheios recebidos e pendências por fornecedor.", icon: "truck", personal: false },
   { id: "inventario", label: "Inventário geral de oxigênio", desc: "Cilindros por categoria e local, e fluxômetros. Posição na data de emissão.", icon: "cylinder", personal: false },
   { id: "fluxometros", label: "Controle de fluxômetros", desc: "Totais no hospital e em domicílio e movimentações do período.", icon: "gauge", personal: false },
-  { id: "movimentacoes", label: "Histórico de movimentações", desc: "Todas as movimentações de cilindros e fluxômetros no período.", icon: "chart", personal: false },
+  { id: "movimentacoes", label: "Histórico de movimentações", desc: "Todas as movimentações de cilindros, camas e fluxômetros no período.", icon: "chart", personal: false },
   { id: "localizacao", label: "Equipamentos por local", desc: "Cilindros (cheios/vazios por tamanho), fluxômetros e máquinas de intubação em cada um dos locais.", icon: "building", personal: false },
   { id: "consolidado", label: "Consolidado do período", desc: "Posição do estoque, resumo por operação e pendências.", icon: "building", personal: false },
 ];
